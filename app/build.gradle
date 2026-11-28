@@ -1,0 +1,45 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.crownconquest.game'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.crownconquest.game'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '5.6'
+    }
+
+    // Release signing is optional: set these four environment variables (or GitHub secrets) to sign a release build.
+    def ks = System.getenv('CC_KEYSTORE_FILE')
+    signingConfigs {
+        release {
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('CC_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('CC_KEY_ALIAS')
+                keyPassword System.getenv('CC_KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (ks) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.11.0'
+}
