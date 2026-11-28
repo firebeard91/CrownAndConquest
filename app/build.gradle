@@ -1,28 +1,59 @@
+import javax.inject.Inject
+
 plugins {
     id 'com.android.application'
 }
 
+// Copies the game (web/index.html and its icons) into the APK's assets as www/ on every build,
+// so the app always ships whatever is in web/.
+abstract class SyncWebAssets extends DefaultTask {
+    @InputDirectory
+    abstract DirectoryProperty getWebDir()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+
+    @Inject
+    abstract FileSystemOperations getFs()
+
+    @TaskAction
+    void sync() {
+        fs.sync {
+            from(webDir) {
+                include 'index.html'
+                include 'icons/**'
+            }
+            into(outputDir.dir('www'))
+        }
+    }
+}
+
+def syncWeb = tasks.register('syncWebAssets', SyncWebAssets) {
+    webDir = rootProject.layout.projectDirectory.dir('web')
+}
+
+// Release signing comes from environment variables (set by the GitHub workflow from repository secrets).
+def keystorePath = System.getenv('CQ_KEYSTORE_PATH')
+
 android {
-    namespace 'com.crownconquest.game'
-    compileSdk 34
+    namespace 'com.clanconquer.game'
+    compileSdk 36
 
     defaultConfig {
-        applicationId 'com.crownconquest.game'
+        applicationId 'com.clanconquer.game'
         minSdk 24
-        targetSdk 34
-        versionCode 1
-        versionName '5.6'
+        targetSdk 36
+        versionCode((System.getenv('CQ_VERSION_CODE') ?: System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
+        versionName System.getenv('CQ_VERSION_NAME') ?: '1.6'
     }
 
-    // Release signing is optional: set these four environment variables (or GitHub secrets) to sign a release build.
-    def ks = System.getenv('CC_KEYSTORE_FILE')
     signingConfigs {
-        release {
-            if (ks) {
-                storeFile file(ks)
-                storePassword System.getenv('CC_KEYSTORE_PASSWORD')
-                keyAlias System.getenv('CC_KEY_ALIAS')
-                keyPassword System.getenv('CC_KEY_PASSWORD')
+        if (keystorePath) {
+            release {
+                storeFile file(keystorePath)
+                storePassword System.getenv('CQ_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('CQ_KEY_ALIAS')
+                keyPassword System.getenv('CQ_KEY_PASSWORD')
             }
         }
     }
@@ -30,7 +61,9 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-            if (ks) signingConfig signingConfigs.release
+            if (keystorePath) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 
@@ -40,6 +73,13 @@ android {
     }
 }
 
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(syncWeb, { it.outputDir })
+    }
+}
+
 dependencies {
-    implementation 'androidx.webkit:webkit:1.11.0'
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.webkit:webkit:1.12.1'
 }
